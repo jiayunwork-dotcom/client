@@ -3,6 +3,9 @@ node_modules/
 coverage/
 docs/_build/
 
+# Temporary checkouts used to verify build reproducibility.
+.tmp-checkouts/
+
 .eslintcache
 
 # The client uses Yarn rather than npm to manage the lockfile.

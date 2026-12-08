@@ -118,7 +118,9 @@
     "lint": "eslint --cache .",
     "checkformatting": "prettier --cache --check '**/*.{css,js,scss,ts,tsx,d.ts}'",
     "format": "prettier --cache --list-different --write '**/*.{css,js,scss,ts,tsx,d.ts}'",
+    "prepack": "node scripts/verify-build-output.js",
     "test": "gulp test",
+    "test:node": "gulp test-node",
     "test:watch": "gulp test --live",
     "typecheck": "tsc --build tsconfig.json"
   },

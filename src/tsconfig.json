@@ -27,6 +27,10 @@
   "exclude": [
     // Tests are not checked.
     "**/test/**/*.js",
-    "test-util/**/*.js"
+    "test-util/**/*.js",
+
+    // Node-only build tooling. This relies on Node globals which are not
+    // part of the browser type configuration used by everything else in src.
+    "styles/build/build-css.js"
   ]
 }

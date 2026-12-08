@@ -2,15 +2,18 @@ import {
   buildCSS,
   buildJS,
   generateManifest,
+  run,
   runTests,
   watchJS,
 } from '@hypothesis/frontend-build';
 import gulp from 'gulp';
 import changed from 'gulp-changed';
+import { readFile, writeFile } from 'node:fs/promises';
 
 import { serveDev } from './dev-server/serve-dev.js';
 import { servePackage } from './dev-server/serve-package.js';
 import { renderBootTemplate } from './scripts/render-boot-template.js';
+import { buildPortableCSS } from './src/styles/build/build-css.js';
 
 gulp.task('build-js', () => buildJS('./rollup.config.js'));
 gulp.task('watch-js', () => watchJS('./rollup.config.js'));
@@ -32,8 +35,13 @@ gulp.task('build-sidebar-tailwind-css', () =>
 );
 
 // Style bundles that don't use Tailwind.
+//
+// These use a local build helper rather than `buildCSS` from
+// `@hypothesis/frontend-build` so that the source maps contain paths relative
+// to the output directory rather than absolute `file:` URLs of the machine
+// running the build. See `src/styles/build/build-css.js`.
 gulp.task('build-standalone-css', () =>
-  buildCSS([
+  buildPortableCSS([
     './src/styles/annotator/highlights.scss',
     './src/styles/annotator/pdfjs-overrides.css',
     './node_modules/katex/dist/katex.min.css',
@@ -87,9 +95,30 @@ gulp.task(
 // Files to reference in `build/manifest.json`, used by `build/boot.js`.
 const manifestSourceFiles = 'build/{scripts,styles}/*.{css,js,map}';
 
+/**
+ * Rewrite a manifest file with its entries in a deterministic order.
+ *
+ * `generateManifest` hashes files concurrently, so the order in which entries
+ * are inserted depends on scheduling and can differ between two builds of the
+ * same sources. Since `build/boot.js` embeds this manifest, an unstable order
+ * would make the boot script non-reproducible. Sorting the keys removes that
+ * source of variation.
+ *
+ * @param {string} manifestPath
+ */
+async function sortManifestEntries(manifestPath) {
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const sorted = Object.fromEntries(Object.entries(manifest).sort());
+  await writeFile(
+    manifestPath,
+    Buffer.from(JSON.stringify(sorted, null, 2), 'utf8'),
+  );
+}
+
 gulp.task('build-boot-script', async () => {
   // Generate the manifest containing cache-busted asset URLs
   await generateManifest({ pattern: manifestSourceFiles });
+  await sortManifestEntries('build/manifest.json');
   // Generate the boot script template
   await buildJS('./rollup-boot.config.js');
   // Replace variables in the template with real URLs
@@ -142,13 +171,19 @@ gulp.task(
   ),
 );
 
+// Node-based tests that don't need a browser. These cover the build
+// tooling: portable CSS source maps and the `npm pack` validation.
+gulp.task('test-node', () =>
+  run(process.execPath, ['--test', 'src/**/*.node-test.js']),
+);
+
 // Unit and integration testing tasks.
 //
 // Some (eg. a11y) tests rely on CSS bundles. We assume that JS will always take
 // longer to build than CSS, so build in parallel.
 gulp.task(
   'test',
-  gulp.parallel('build-css', () =>
+  gulp.parallel('test-node', 'build-css', () =>
     runTests({
       bootstrapFile: 'src/sidebar/test/bootstrap.js',
       vitestConfig: 'vitest.config.js',

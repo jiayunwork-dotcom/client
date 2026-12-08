@@ -1,3 +1,4 @@
+.tmp-checkouts/
 .tox/
 .yalc/
 build/

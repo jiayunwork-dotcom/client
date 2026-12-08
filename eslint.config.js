@@ -6,6 +6,7 @@ import globals from 'globals';
 
 export default defineConfig(
   globalIgnores([
+    '.tmp-checkouts/**/*',
     '.tox/**/*',
     '.yalc/**/*',
     '.yarn/**/*',
@@ -46,6 +47,19 @@ export default defineConfig(
       '@typescript-eslint/no-var-requires': 'off',
       'no-console': 'off',
       'react-hooks/rules-of-hooks': 'off',
+    },
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+
+  // Build tooling that runs under Node, but lives alongside `src/`.
+  {
+    files: ['src/styles/build/**/*.js'],
+    rules: {
+      'no-console': 'off',
     },
     languageOptions: {
       globals: {
