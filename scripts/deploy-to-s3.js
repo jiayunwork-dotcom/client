@@ -7,7 +7,8 @@ import {
 import Arborist from '@npmcli/arborist';
 import { program } from 'commander';
 import * as fs from 'node:fs';
-import { extname } from 'node:path';
+import { extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import packlist from 'npm-packlist';
 
 /**
@@ -88,6 +89,26 @@ class S3Uploader {
 }
 
 /**
+ * Return the files distributed with the package, respecting the `files`
+ * field in `package.json`, `.npmignore` and related ignore rules.
+ *
+ * This is the exact set of files uploaded under
+ * `<package name>/<version>/` by `uploadPackageToS3`, and the same selection
+ * `npm pack` uses. Exposing it lets regression tests assert that
+ * development-only assets (such as the UI Playground bundles and maps) are
+ * excluded from the S3 version directory as well as the npm tarball.
+ *
+ * @param {string} [rootDir] - Package root directory. Defaults to the current
+ *   working directory, matching the CLI invocation.
+ * @return {Promise<string[]>} Package-relative file paths.
+ */
+export async function listPackageFiles(rootDir = process.cwd()) {
+  const arb = new Arborist({ path: rootDir });
+  const tree = await arb.loadActual();
+  return packlist(tree);
+}
+
+/**
  * Uploads the content of the npm package in the current directory to S3.
  *
  * Creates the following keys in the S3 bucket:
@@ -105,9 +126,7 @@ class S3Uploader {
 async function uploadPackageToS3(bucket, options) {
   // Get list of files that are distributed with the package, respecting
   // the `files` field in `package.json`, `.npmignore` etc.
-  const arb = new Arborist({ path: '.' });
-  const tree = await arb.loadActual();
-  const files = await packlist(tree);
+  const files = await listPackageFiles('.');
 
   // Get name, version and main module of the package.
   const packageJson = JSON.parse(
@@ -158,20 +177,27 @@ async function uploadPackageToS3(bucket, options) {
   });
 }
 
-program
-  .option('--bucket [bucket]', 'S3 bucket name')
-  .option('--tag [tag]', 'Version tag')
-  .option('--no-cache-entry', 'Prevent CDN/browser caching of entry point')
-  .parse(process.argv);
+// Run the CLI only when this file is executed directly
+// (`node scripts/deploy-to-s3.js ...`). When the module is imported by
+// tests, `listPackageFiles` and the other helpers are available without
+// parsing argv or contacting S3.
+const invokedScript = process.argv[1] ? resolve(process.argv[1]) : '';
+if (invokedScript === fileURLToPath(import.meta.url)) {
+  program
+    .option('--bucket [bucket]', 'S3 bucket name')
+    .option('--tag [tag]', 'Version tag')
+    .option('--no-cache-entry', 'Prevent CDN/browser caching of entry point')
+    .parse(process.argv);
 
-const cliOpts = program.opts();
+  const cliOpts = program.opts();
 
-const options = {
-  tag: cliOpts.tag,
-  cacheEntry: cliOpts.cacheEntry,
-};
+  const options = {
+    tag: cliOpts.tag,
+    cacheEntry: cliOpts.cacheEntry,
+  };
 
-uploadPackageToS3(cliOpts.bucket, options).catch(err => {
-  console.error('Failed to upload S3 package', err);
-  process.exit(1);
-});
+  uploadPackageToS3(cliOpts.bucket, options).catch(err => {
+    console.error('Failed to upload S3 package', err);
+    process.exit(1);
+  });
+}

@@ -1,2 +1,20 @@
+# Distribute only the built client assets. Everything else in the checkout
+# (source, dev server, tests, tooling) is excluded by the wildcard below and
+# then the `build/` tree is re-included.
 *
 !build/**/*
+
+# The UI Playground is a development-only harness served by the Gulp dev
+# servers at `/ui-playground` (see `dev-server/ui-playground/` and
+# `dev-server/templates/ui-playground.mustache`). Its bundle and styles are
+# not part of the Hypothesis client shipped to websites.
+#
+# They must be excluded from the npm package and from the S3 release prefix
+# (both are computed with `npm-packlist`, which reads this file): the JS
+# source map embeds the local development entry source in `sourcesContent`,
+# so an uncommitted edit to the playground entry would otherwise be published
+# publicly. The files remain in `build/` for the local dev servers.
+build/scripts/ui-playground.bundle.js
+build/scripts/ui-playground.bundle.js.map
+build/styles/ui-playground.css
+build/styles/ui-playground.css.map

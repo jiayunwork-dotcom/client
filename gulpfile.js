@@ -12,6 +12,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 import { serveDev } from './dev-server/serve-dev.js';
 import { servePackage } from './dev-server/serve-package.js';
+import { withoutPlaygroundAssets } from './scripts/playground-assets.js';
 import { renderBootTemplate } from './scripts/render-boot-template.js';
 import { buildPortableCSS } from './src/styles/build/build-css.js';
 
@@ -118,6 +119,22 @@ async function sortManifestEntries(manifestPath) {
 gulp.task('build-boot-script', async () => {
   // Generate the manifest containing cache-busted asset URLs
   await generateManifest({ pattern: manifestSourceFiles });
+
+  // Remove Playground-only entries from the manifest. The Playground bundles
+  // remain in `build/` for the local dev servers but are excluded from the
+  // npm package and S3 release prefix by `.npmignore`. The manifest is
+  // embedded into `build/boot.js` below, so leaving the entries in would
+  // reference assets that are not shipped and would make `manifest.json`
+  // and `boot.js` change whenever a Playground-only source is edited.
+  const manifest = JSON.parse(await readFile('build/manifest.json', 'utf8'));
+  await writeFile(
+    'build/manifest.json',
+    Buffer.from(
+      JSON.stringify(withoutPlaygroundAssets(manifest), null, 2),
+      'utf8',
+    ),
+  );
+
   await sortManifestEntries('build/manifest.json');
   // Generate the boot script template
   await buildJS('./rollup-boot.config.js');
